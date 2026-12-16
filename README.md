@@ -2,7 +2,7 @@
 
 Course article and implementation for Pattern Recognition, 2026.2.
 
-Juliano Eleno Silva Pádua (corresponding), julianopadua@estudante.ufscar.br
+Juliano Eleno Silva Pádua, julianopadua@estudante.ufscar.br
 Alexandre Luis Magalhães Levada, alexandre.levada@ufscar.br
 
 Department of Computing, Federal University of São Carlos.
