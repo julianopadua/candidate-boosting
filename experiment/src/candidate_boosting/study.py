@@ -31,12 +31,8 @@ from .native import MeanXGBClassifier, MeanXGBRegressor
 from .selection import loss
 
 EXPERIMENT = Path(__file__).resolve().parents[2]
-if (EXPERIMENT.parent / "PROJECT.yaml").exists():
-    ROOT = EXPERIMENT.parents[2]
-    BUILD = ROOT / "build/paper-002"
-else:
-    ROOT = EXPERIMENT.parent
-    BUILD = ROOT / "build"
+ROOT = EXPERIMENT.parent
+BUILD = ROOT / "build"
 RUNTIME_FILES = ["data.py", "estimators.py", "native.py", "selection.py", "study.py"]
 
 

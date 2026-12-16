@@ -1,6 +1,6 @@
 schema_version: 1
-study: paper-002-supplement-v1
-# Run directories are relative to the active build directory (build/paper-002/ in doctorate, build/ standalone).
+study: candidate-boosting-supplement-v1
+# Run directories are relative to build/.
 parent_run: pilot-01
 run: supplement-01
 max_rounds: 20000

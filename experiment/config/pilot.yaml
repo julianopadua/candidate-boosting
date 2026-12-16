@@ -1,5 +1,5 @@
 schema_version: 1
-study: paper-002-pilot-v1
+study: candidate-boosting-pilot-v1
 datasets: [wisconsin, adult, wine]
 outer_folds: 5
 inner_folds: 3

@@ -7,7 +7,7 @@ Alexandre Luis Magalhães Levada, alexandre.levada@ufscar.br
 
 Department of Computing, Federal University of São Carlos.
 
-The PDF is [manuscript.pdf](manuscript.pdf). The source is [manuscript/main.tex](manuscript/main.tex).
+The article PDF is [manuscript.pdf](manuscript.pdf), and its source is [manuscript/main.tex](manuscript/main.tex). The presentation slides are in [presentation.pdf](presentation.pdf) (source in [presentation/main.tex](presentation/main.tex)), and the video presentation is available on YouTube at https://youtu.be/HxI-ITjJ2yg.
 
 ## Install
 
@@ -19,7 +19,7 @@ uv sync
 uv run pytest
 ```
 
-The console command is `candidate-boosting` (the name `paper002` calls the same entry point).
+The console command is `candidate-boosting`.
 
 ## Data
 
@@ -48,5 +48,4 @@ The primary contrasts are native XGBoost (A), one continuation (B), gain-only se
 
 - `experiment/` contains the package, lockfile, tests, and configs.
 - `manuscript/` contains the arXiv-style source, bibliography, and generated tables and figures.
-- `docs/literature-notes.md` records which local copies were used while writing. Publisher PDFs are not committed.
-- `attachments/` is ignored and is only a local place for those copies.
+- `presentation/` contains the Beamer slide source and institutional logo asset.

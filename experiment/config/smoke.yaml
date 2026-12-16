@@ -1,5 +1,5 @@
 schema_version: 1
-study: paper-002-smoke-v1
+study: candidate-boosting-smoke-v1
 datasets: [wisconsin, adult, wine]
 outer_folds: 2
 inner_folds: 2

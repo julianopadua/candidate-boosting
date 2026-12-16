@@ -1,0 +1,597 @@
+% !TeX program = latexmk
+% !TeX options = -pdf -outdir=build/output -auxdir=build/output -synctex=1 -interaction=nonstopmode -file-line-error %DOC%
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazilian]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\definecolor{talkblue}{HTML}{1E4B73}
+\definecolor{talkbluedark}{HTML}{0E2944}
+\definecolor{talkbluelight}{HTML}{E3EDF5}
+\definecolor{talkbluepale}{HTML}{F4F8FB}
+\definecolor{talkink}{HTML}{121C28}
+\definecolor{stepblue}{HTML}{1A6FA8}
+\definecolor{stepred}{HTML}{B23A48}
+
+\setbeamercolor{normal text}{fg=talkink,bg=white}
+\setbeamercolor{structure}{fg=talkblue}
+\setbeamercolor{frametitle}{fg=white,bg=talkblue}
+\setbeamercolor{palette primary}{fg=white,bg=talkblue}
+\setbeamercolor{palette secondary}{fg=white,bg=talkbluedark}
+\setbeamercolor{palette tertiary}{fg=white,bg=talkblue}
+\setbeamercolor{palette quaternary}{fg=white,bg=talkbluedark}
+\setbeamercolor{block title}{fg=white,bg=talkblue}
+\setbeamercolor{block body}{fg=talkink,bg=talkbluepale}
+\setbeamercolor{author in head/foot}{fg=white,bg=talkbluedark}
+\setbeamercolor{title in head/foot}{fg=white,bg=talkblue}
+\setbeamercolor{title}{fg=white,bg=talkblue}
+\setbeamercolor{subtitle}{fg=talkbluelight,bg=talkblue}
+\setbeamercolor{author}{fg=talkink}
+\setbeamercolor{institute}{fg=talkink}
+\setbeamercolor{date}{fg=talkink}
+\setbeamerfont{frametitle}{size=\LARGE}
+\setbeamerfont{title}{size=\fontsize{22}{26}\selectfont}
+\setbeamerfont{subtitle}{size=\fontsize{15}{18}\selectfont}
+\setbeamerfont{author}{size=\fontsize{14}{17}\selectfont}
+\setbeamerfont{institute}{size=\fontsize{9}{12}\selectfont}
+\setbeamerfont{date}{size=\fontsize{10}{12}\selectfont}
+
+\newcommand{\minisection}[1]{{\color{talkblue}\large\bfseries #1}}
+\newcommand{\minisubtext}[1]{{\small\bfseries #1}}
+\newcommand{\minibody}[1]{{\small #1\par}}
+\newcommand{\slidefig}[2][0.60]{%
+  \begin{center}
+    \includegraphics[width=0.96\linewidth,height=#1\textheight,keepaspectratio]{\pilotfig{#2}}
+  \end{center}
+  \vspace{-0.28cm}
+  {\centering\figcredit\par}
+}
+\newcommand{\columndivider}{\centering{\color{talkbluelight}\rule{0.4pt}{0.74\textheight}}}
+\newcommand{\shortcolumndivider}{\centering{\color{talkbluelight}\rule{0.4pt}{0.54\textheight}}}
+\newcommand{\pilotfig}[1]{../manuscript/generated/pilot/#1.pdf}
+\newenvironment{miniitems}
+  {\begin{itemize}\small\setlength{\itemsep}{0.8pt}}
+  {\end{itemize}}
+\newcommand{\chapterframe}[1]{%
+  \begin{frame}[plain]
+    \centering
+    \vfill
+    {\usebeamerfont{title}\color{talkblue}\textbf{#1}\par}
+    \vfill
+  \end{frame}%
+}
+\newcommand{\summarysection}[2]{%
+  \noindent
+  {\setlength{\fboxsep}{0pt}%
+    \colorbox{talkblue}{%
+      \parbox[c][0.78cm][c]{0.78cm}{%
+        \centering\color{white}\fontsize{16}{16}\selectfont\bfseries #1%
+      }%
+    }%
+  }%
+  \hspace{0.28cm}%
+  {\fontsize{16}{19}\selectfont\bfseries #2}\par
+}
+\newcommand{\figcredit}{{\fontsize{5.5}{6.5}\selectfont\color{gray} Figura do artigo. Execução experimental congelada em 24 de setembro de 2026.}}
+
+\title[Candidatos em Newton boosting]{Seleção estocástica de candidatos em Newton boosting}
+\subtitle{generalização, diversidade e custo}
+\author[Juliano Pádua]{Juliano Eleno Silva Pádua}
+\institute{Programa de Pós-Graduação em Ciência da Computação\\Departamento de Computação (DC)\\Universidade Federal de São Carlos (UFSCar)}
+\date{12 de dezembro de 2026}
+\titlegraphic{\IfFileExists{assets/new_dc.jpeg}{\centering\raisebox{-0.28cm}{\includegraphics[height=0.68cm]{assets/new_dc.jpeg}}\hspace{0.16cm}\parbox[c]{3.7cm}{\footnotesize\centering Departamento de\\Computação - \textbf{UFSCar}}}{}}
+
+\setbeamertemplate{title page}{
+  \vbox{}
+  \vfill
+  \begin{centering}
+    \makebox[\textwidth][c]{%
+      \begin{beamercolorbox}[sep=6pt,center,wd=0.86\textwidth,rounded=true,shadow=true]{title}
+        {\usebeamerfont{title}\inserttitle\par}
+        \vskip0.12cm
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}
+      \end{beamercolorbox}%
+    }
+
+    \vskip0.32cm
+    {\usebeamerfont{author}\usebeamercolor[fg]{author}\insertauthor\par}
+
+    \vskip0.28cm
+    {\fontsize{12}{14.5}\selectfont\color{talkink}
+      CCO-740 - Reconhecimento de Padrões - Prof. Dr. Alexandre Levada\par}
+
+    \vskip0.14cm
+    {\usebeamerfont{institute}\usebeamercolor[fg]{institute}\insertinstitute\par}
+
+    \vskip0.14cm
+    {\usebeamerfont{date}\usebeamercolor[fg]{date}\insertdate\par}
+
+    \vskip0.22cm
+    \makebox[\textwidth][c]{\inserttitlegraphic}
+  \end{centering}
+  \vfill
+}
+
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.68cm,dp=0.16cm,leftskip=0.30cm,rightskip=0.16cm]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle%
+  \end{beamercolorbox}%
+}
+\setbeamertemplate{background}{%
+  \ifnum\insertframenumber>1
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[anchor=south west,xshift=0.18cm,yshift=0.12cm]
+        at (current page.south west)
+        {\IfFileExists{assets/new_dc.jpeg}{\includegraphics[height=0.42cm]{assets/new_dc.jpeg}}{}};
+    \end{tikzpicture}%
+  \fi
+}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Sumário}
+  \vspace{0.06cm}
+  \summarysection{1}{A hipótese}
+  \vfill
+  \summarysection{2}{XGBoost}
+  \vfill
+  \summarysection{3}{A regra proposta}
+  \vfill
+  \summarysection{4}{Experimento}
+  \vfill
+  \summarysection{5}{Resultados}
+  \vfill
+  \summarysection{6}{Conclusão}
+  \vspace{0.06cm}
+\end{frame}
+
+\chapterframe{1. A hipótese}
+
+\begin{frame}{O que uma iteração já decide}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{Boosting em estágios}\\[0.12cm]
+    \minibody{Após a iteração \(t-1\), a margem \(F_{t-1}\in\mathbb{R}^n\) contém uma coordenada por instância de treinamento.}
+    \begin{miniitems}
+      \item A árvore da iteração \(t\) adiciona um incremento escalar a cada coordenada.
+      \item O \emph{gradient boosting} constrói esse incremento a partir do gradiente da perda (Friedman, 2001).
+      \item A variante estocástica realiza subamostragem de instâncias a cada estágio (Friedman, 2002).
+    \end{miniitems}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{O mecanismo nativo do XGBoost}\\[0.12cm]
+    \begin{miniitems}
+      \item A árvore é ajustada via método de Newton com objetivo regularizado.
+      \item Cada iteração admite subamostragem de instâncias e de atributos (\emph{features}).
+      \item Diferentes sementes aleatórias no mesmo modelo pai geram árvores distintas.
+      \item A amostragem ocorre antes de qualquer comparação entre árvores completas.
+      \item No laço nativo, a única árvore gerada é incorporada ao \emph{ensemble}.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A extensão proposta e a hipótese}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{Múltiplas continuações do mesmo modelo pai}\\[0.10cm]
+    \minibody{O modelo pai em \(F_{t-1}\) é restaurado. Cada candidato recebe uma semente própria, os mesmos hiperparâmetros e exatamente uma árvore nativa.}
+    \begin{miniitems}
+      \item \textbf{B} retém a única continuação amostrada.
+      \item \textbf{C} retém a maior redução positiva de perda em um \emph{pool} de candidatos.
+      \item \textbf{D}, no mesmo \emph{pool}, retém a continuação menos redundante dentre as que preservam uma fração dessa redução.
+    \end{miniitems}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{Hipóteses do estudo}\\[0.10cm]
+    \begin{miniitems}
+      \item \textbf{C} reduz a \emph{log loss} ou o RMSE nos \emph{folds} externos em relação a \textbf{B}?
+      \item Com o tamanho do \emph{pool} fixo, \textbf{D} reduz essa perda além de \textbf{C}?
+      \item A diferença de desempenho compensa o custo das árvores construídas e descartadas?
+    \end{miniitems}
+    \vspace{0.15cm}
+    \minibody{O delineamento admite explicitamente a hipótese nula: a possibilidade de a regra não melhorar a perda externa.}
+  \end{columns}
+\end{frame}
+
+\chapterframe{2. XGBoost}
+
+\begin{frame}{Objetivo regularizado}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \minisection{Função objetivo minimizada}\\[0.08cm]
+    \minibody{Na iteração \(t\), o XGBoost ajusta a árvore \(f_t\) minimizando}
+    \vspace{0.08cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.92\linewidth}{\centering
+        \(\displaystyle\sum_{i=1}^{n}\ell\big(y_i,F_{t-1}(x_i)+f_t(x_i)\big)+\Omega(f_t)\)}}
+    \end{center}
+    \vspace{0.10cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.92\linewidth}{\centering
+        \(\displaystyle\Omega(f)=\gamma T+\frac12\lambda\sum_{j=1}^{T}w_j^2\)}}
+    \end{center}
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.47\textwidth}
+    \minisection{Componentes da expressão}\\[0.08cm]
+    \begin{miniitems}
+      \item \(\ell\): função de perda avaliada na margem acumulada somada ao incremento.
+      \item \(T\): número de folhas da árvore.
+      \item \(\gamma\): penalização estrutural por folha adicional.
+      \item \(\lambda\): termo de regularização \(L_2\) sobre os pesos das folhas.
+      \item A taxa de aprendizado (\emph{learning rate}, \(\eta\)) escala os pesos antes da atualização da margem.
+    \end{miniitems}
+    \vspace{0.12cm}
+    \minibody{Profundidade máxima, \texttt{min\_child\_weight} e subamostragem restringem a busca por histogramas. A seleção proposta não substitui essa busca.}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Peso da folha e ganho de partição (split)}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+    \minisection{Peso ótimo da folha}\\[0.06cm]
+    \minibody{Para uma partição fixa das instâncias nas folhas, o peso que minimiza a aproximação quadrática regularizada é}
+    \vspace{0.06cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.94\linewidth}{\centering
+        \(\displaystyle w_j^\star=-\frac{\sum_{i\in I_j}g_i}{\sum_{i\in I_j}h_i+\lambda}\)}}
+    \end{center}
+    \begin{miniitems}
+      \item \(g_i\) e \(h_i\): primeira e segunda derivadas da perda na margem atual.
+      \item \(I_j\): conjunto de instâncias atribuídas à folha \(j\).
+      \item \(\lambda\) no denominador atua como regularizador, encolhendo o passo de Newton.
+    \end{miniitems}
+
+    \column{0.04\textwidth}
+    \centering{\color{talkbluelight}\rule{0.4pt}{0.62\textheight}}
+
+    \column{0.50\textwidth}
+    \minisection{Ganho de partição (\emph{split gain})}\\[0.06cm]
+    \minibody{Se \(G\) e \(H\) denotam as somas de \(g_i\) e \(h_i\) no nó,}
+    \vspace{0.04cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.96\linewidth}{\centering\fontsize{9}{11}\selectfont
+        \(\displaystyle\frac12\!\left(\frac{G_L^{2}}{H_L+\lambda}+\frac{G_R^{2}}{H_R+\lambda}-\frac{G^{2}}{H+\lambda}\right)-\gamma\)}}
+    \end{center}
+    \begin{miniitems}
+      \item Essas somas são escalares locais do nó.
+      \item Não se confundem com a matriz diagonal dos \(h_i\) que, adiante, mede a redundância.
+      \item Este critério decide as partições internas da árvore nativa, não a seleção do candidato.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A seleção avalia outro critério}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \minisection{Após o retorno da árvore nativa}\\[0.06cm]
+    \minibody{O incremento observado pela seleção já inclui a taxa de aprendizado \(\eta\),}
+    \[
+      u_{t,b}=F_{t,b}-F_{t-1}.
+    \]
+    \minibody{O critério de admissibilidade é a redução na perda empírica média sobre o conjunto de ajuste:}
+    \vspace{0.04cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.90\linewidth}{\centering
+        \(\displaystyle\Delta_t(b)=L(F_{t-1})-L(F_{t,b})\)}}
+    \end{center}
+    \vspace{0.02cm}
+    \[
+      L(F)=\frac1n\sum_{i=1}^{n}\ell\big(y_i,F(x_i)\big).
+    \]
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.47\textwidth}
+    \minisection{Funções de perda avaliadas}\\[0.06cm]
+    \begin{miniitems}
+      \item Logística (\emph{log loss}), rótulo em \(\{0,1\}\):
+      \[
+        \ell(y,F)=\log(1+e^{F})-yF.
+      \]
+      \item Resposta contínua: metade do erro quadrático, com \(h_i=1\).
+      \item \(\Delta_t(b)>0\) indica redução do risco empírico de treino sobre aquele modelo pai.
+      \item A soma dos ganhos de \emph{split} fica registrada apenas como diagnóstico e não escolhe o candidato.
+      \item Não se executa uma segunda busca em linha (\emph{line search}).
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\chapterframe{3. A regra proposta}
+
+\begin{frame}{Quatro configurações sobre o mesmo modelo pai}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \begin{miniitems}
+      \item \textbf{A.} XGBoost nativo: a biblioteca anexa a árvore dentro do próprio laço de treinamento.
+      \item \textbf{B.} Restaura o modelo pai, reaplica os hiperparâmetros, altera a semente e ajusta uma árvore.
+      \item \textbf{C.} Repete B em um \emph{pool} de candidatos. Retém o maior ganho positivo; o menor índice desempata.
+      \item \textbf{D.} No mesmo \emph{pool}, dentre os candidatos acima do piso, escolhe o de menor redundância e, em empate, o de maior ganho.
+    \end{miniitems}
+    \vspace{0.08cm}
+    \minibody{Candidatos da mesma iteração compartilham o modelo pai e diferem pela semente. A margem escolhida define o próximo pai.}
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.45\textwidth}
+    \centering
+    \begin{tikzpicture}[font=\scriptsize]
+      \tikzset{box/.style={draw=talkblue, rounded corners=1.5pt, fill=talkbluepale, align=center, inner sep=3.2pt, minimum width=3.55cm}}
+      \node[box] (p) at (0,0) {Modelo pai \(F_{t-1}\)};
+      \node[box] (s) at (0,-1.05) {sementes \(1,\ldots,B\)};
+      \node[box] (t) at (0,-2.15) {uma árvore nativa por semente};
+      \node[box] (d) at (0,-3.25) {\(\Delta_t(b)\) e redundância};
+      \node[box, fill=talkbluelight] (k) at (0,-4.35) {retém uma continuação};
+      \draw[->, thick, talkblue] (p) -- (s);
+      \draw[->, thick, talkblue] (s) -- (t);
+      \draw[->, thick, talkblue] (t) -- (d);
+      \draw[->, thick, talkblue] (d) -- (k);
+    \end{tikzpicture}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conjunto admissível e métrica de redundância}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \minisection{Critério de admissibilidade}\\[0.04cm]
+    \minibody{Com \(\tau_t=10^{-12}\max\{1,L(F_{t-1})\}\) e \(\Delta_t^{\max}=\max_c\Delta_t(c)\),}
+    \vspace{0.04cm}
+    \begin{center}
+      \colorbox{talkbluepale}{\parbox{0.96\linewidth}{\centering\fontsize{9.5}{12}\selectfont
+        \(\mathcal{A}_t(\alpha)=\{b:\Delta_t(b)>\tau_t\text{ e }\Delta_t(b)\ge\alpha\Delta_t^{\max}\}\)}}
+    \end{center}
+    \begin{miniitems}
+      \item \textbf{C} fixa \(\alpha=1\): apenas ganhos positivos que atingem o máximo.
+      \item \textbf{D} usa o \(\alpha\) selecionado nos \emph{folds} internos.
+      \item Se \(\mathcal{A}_t(\alpha)\) é vazio, o treinamento é interrompido.
+      \item Nenhuma execução parou antes das 200 iterações.
+    \end{miniitems}
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.45\textwidth}
+    \minisection{Métrica de redundância}\\[0.04cm]
+    \minibody{Contra as últimas \(K=10\) continuações aceitas, o escore é o máximo cosseno absoluto entre \(H^{1/2}u\) e \(H^{1/2}u_{\mathrm{ant}}\).}
+    \begin{miniitems}
+      \item \(H\) é a matriz diagonal dos \(h_i\) atuais.
+      \item Incremento nulo recebe escore 1 quando a janela não está vazia.
+      \item Janela vazia: a redundância é desativada e entra o maior ganho.
+      \item No erro quadrático, \(H=I\), e esse cosseno coincide com o cosseno padrão.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Garantias e limites da proposição}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{No conjunto de treinamento}\\[0.08cm]
+    \minibody{Se \(\mathcal{A}_t(\alpha)\neq\emptyset\), a atualização aceita satisfaz \(\Delta_t(b^\star)>\tau_t>0\). Portanto, \(L\) diminui.}
+    \vspace{0.10cm}
+    \minibody{Logística e metade do erro quadrático são médias de termos não negativos. A sequência aceita é decrescente e limitada inferiormente por zero, convergindo para um limite finito.}
+    \vspace{0.10cm}
+    \minibody{Em um modelo pai fixo, o máximo dos \(B\) primeiros ganhos é não decrescente ao ampliar o \emph{pool}.}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{Fora do alcance da prova}\\[0.08cm]
+    \begin{miniitems}
+      \item O limite refere-se apenas ao risco empírico de treino ao longo dos passos aceitos.
+      \item Um \emph{pool} finito de árvores gulosas não garante acompanhamento de um gradiente populacional.
+      \item O erro de generalização (perda externa) permanece fora da garantia.
+      \item Execuções completas divergem após a primeira aceitação; a desigualdade do \emph{pool} restringe-se àquele pai.
+      \item A variância da média de preditores correlacionados não rege esta soma sequencial ajustada a resíduos.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\chapterframe{4. Experimento}
+
+\begin{frame}{Três conjuntos de dados e particionamento agrupado}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{Wisconsin Diagnostic}\\[0.02cm]
+    \minibody{569 instâncias, 30 atributos, sem valores ausentes (212 malignos e 357 benignos). Métrica primária: \emph{log loss}.}
+
+    \vspace{0.16cm}
+    \minisection{Adult}\\[0.02cm]
+    \minibody{48.842 instâncias e 14 atributos, partições oficiais concatenadas. Alvo: renda acima de 50 mil dólares (11.687 positivos). Imputação e codificação \emph{one-hot} ajustadas apenas no treino de cada \emph{fold}.}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{Wine Quality, branco}\\[0.02cm]
+    \minibody{4.898 instâncias e 11 atributos. O escore de qualidade, inteiro de 3 a 9, entra como variável contínua. Métrica primária: RMSE.}
+
+    \vspace{0.16cm}
+    \minisection{Protocolo de validação}\\[0.02cm]
+    \begin{miniitems}
+      \item Cinco \emph{folds} externos e três internos. Semente externa 20260924.
+      \item Instâncias com atributos idênticos permanecem no mesmo \emph{fold}.
+      \item 200 iterações retidas. Sem peso de classe, calibração ou busca de limiar.
+      \item O limiar 0,5 aparece apenas em resumo secundário.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Espaço de hiperparâmetros congelado}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{Selecionada para a referência nativa (A)}\\[0.04cm]
+    \begin{miniitems}
+      \item Profundidade máxima em \(\{2,4\}\).
+      \item Taxa de aprendizado (\(\eta\)) em \(\{0{,}05,\ 0{,}1\}\).
+      \item Peso mínimo por filho (\texttt{min\_child\_weight}) em \(\{1,5\}\).
+      \item Regularização \(L_2\) (\(\lambda\)) em \(\{1,5\}\).
+      \item Subamostragem de instâncias e de atributos fixa em 0,8.
+    \end{miniitems}
+    \vspace{0.08cm}
+    \minibody{A grade é selecionada dentro de cada partição externa e congelada para B, C, D, DART e a média de quatro modelos.}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{Parâmetros específicos e contrastes}\\[0.04cm]
+    \begin{miniitems}
+      \item C seleciona o tamanho do \emph{pool} em \(\{2,4,8\}\).
+      \item D mantém esse \emph{pool} e seleciona \(\alpha\) em \(\{0{,}8,\ 0{,}9,\ 0{,}95,\ 1\}\), com \(K=10\).
+      \item DART seleciona a taxa de \emph{dropout} em \(\{0{,}1,\ 0{,}3\}\).
+      \item Contrastes pré-declarados: A vs. B, B vs. C e C vs. D.
+      \item Diferença positiva favorece o segundo método (perda menor).
+      \item Sementes finais: cinco no Wisconsin e no Wine, três no Adult.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\chapterframe{5. Resultados}
+
+\begin{frame}{Perda externa nos conjuntos de teste}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.52\textwidth}
+    \centering
+    {\footnotesize
+    \begin{tabular}{lrrr}
+      \toprule
+      Método & Wisconsin & Adult & Wine \\
+      \midrule
+      A & 0,09863 & 0,27709 & 0,70242 \\
+      B & 0,09858 & 0,27706 & 0,70199 \\
+      C & 0,09880 & 0,27603 & 0,70285 \\
+      D & 0,09726 & 0,27603 & 0,70164 \\
+      \midrule
+      DART & 0,13676 & 0,30715 & 0,72689 \\
+      Média de 4 & 0,09769 & 0,27654 & 0,70155 \\
+      \bottomrule
+    \end{tabular}\par}
+    \vspace{0.10cm}
+    {\centering\scriptsize \emph{Log loss} no Wisconsin e no Adult; RMSE no Wine.\par
+    Médias sobre \emph{folds} e sementes finais (200 iterações retidas).\par}
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.45\textwidth}
+    \minisection{Leitura dos resultados}\\[0.06cm]
+    \begin{miniitems}
+      \item De B para C, a perda estimada sobe no Wisconsin e no Wine e desce no Adult.
+      \item De C para D, a estimativa desce no Wisconsin e no Wine.
+      \item No Adult, D coincide com C na precisão exibida: em parte dos \emph{folds}, \(\alpha=1\).
+      \item DART, nas mesmas 200 iterações, apresenta perda superior nos três conjuntos.
+      \item A média de quatro modelos situa-se ligeiramente abaixo de A, com 800 árvores.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Intervalos pareados de confiança}
+  \minibody{Redução pareada da perda do segundo método (valor positivo favorece o segundo). Intervalos corrigidos de aproximadamente 95\% sobre cinco médias de \emph{fold}.}
+  \vspace{0.02cm}
+  \slidefig[0.62]{paired-effects}
+\end{frame}
+
+\begin{frame}{Custo computacional: tempo de ajuste}
+  \minibody{Perda externa contra o tempo médio de ajuste (escala logarítmica). C e D deslocam-se à direita; DART situa-se acima.}
+  \vspace{0.02cm}
+  \slidefig[0.64]{runtime}
+\end{frame}
+
+\begin{frame}{Orçamento temporal equivalente e LightGBM}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.50\textwidth}
+    \minisection{A nativo no tempo de C}\\[0.04cm]
+    \minibody{Cada \emph{fold} prossegue até 20.000 iterações ou até atingir o tempo de ajuste de C no mesmo \emph{fold} e semente.}
+    \begin{miniitems}
+      \item Adult: \emph{log loss} 0,373 contra 0,276 de C. O intervalo fica abaixo de zero.
+      \item Wine: RMSE 0,738 contra 0,703. O intervalo fica abaixo de zero.
+      \item Wisconsin: 0,093 contra 0,099. O intervalo cruza zero e cinco execuções atingiram o teto de iterações.
+    \end{miniitems}
+
+    \column{0.03\textwidth}
+    \shortcolumndivider
+
+    \column{0.47\textwidth}
+    \minisection{LightGBM com GOSS}\\[0.04cm]
+    \minibody{200 iterações. Profundidade, \(\eta\), \texttt{min\_child\_weight} e \(L_2\) vêm da configuração nativa do \emph{fold}; o GOSS usa as taxas padrão.}
+    \begin{miniitems}
+      \item Adult: 0,280. Intervalo contra C abaixo de zero; tempo médio de 0,27 s.
+      \item Wine: 0,706. O intervalo cruza zero.
+      \item Wisconsin: 0,099. O intervalo cruza zero.
+      \item A grade não foi reotimizada para o LightGBM.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\chapterframe{6. Conclusão}
+
+\begin{frame}{Síntese das evidências e limites}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \minisection{Evidências no protocolo congelado}\\[0.06cm]
+    \begin{miniitems}
+      \item Toda atualização aceita acima do piso numérico reduz a perda empírica de treino.
+      \item D altera a árvore retida preservando quase todo o ganho daquele \emph{pool}.
+      \item As árvores rejeitadas consomem processamento e elevam o tempo de ajuste.
+      \item Gastar o tempo de C em iterações nativas extras degrada Adult e Wine, com intervalos abaixo de zero.
+    \end{miniitems}
+
+    \column{0.04\textwidth}
+    \shortcolumndivider
+
+    \column{0.48\textwidth}
+    \minisection{Limitações do delineamento}\\[0.06cm]
+    \begin{miniitems}
+      \item Nenhum contraste pré-declarado apresentou intervalo que exclua o zero.
+      \item O sinal do contraste de B para C varia entre os conjuntos de dados.
+      \item O critério heurístico de planejamento (queda \(\ge 1\%\) em ao menos dois conjuntos) não foi atingido.
+      \item A prova não vincula a redução no treino ao erro de generalização externo.
+      \item Outros domínios, perdas ou amostras espaço-temporais exigiriam novo protocolo.
+    \end{miniitems}
+  \end{columns}
+\end{frame}
+
+\setbeamertemplate{background}{}
+\begin{frame}[plain]
+  \centering
+  \vfill
+  {\usebeamerfont{title}\color{talkblue}\textbf{FIM}\par}
+  \vspace{0.42cm}
+  {\Large Obrigado!\par}
+  \vspace{0.28cm}
+  {\large Dúvidas?\par}
+  \vspace{0.32cm}
+  {\normalsize julianopadua@estudante.ufscar.br\par}
+  \vspace{0.16cm}
+  {\small\url{https://github.com/julianopadua/candidate-boosting}\par}
+  \vspace{0.28cm}
+  {\inserttitlegraphic\par}
+  \vfill
+\end{frame}
+
+\end{document}

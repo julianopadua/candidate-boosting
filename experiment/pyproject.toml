@@ -22,7 +22,6 @@ dependencies = [
 
 [project.scripts]
 candidate-boosting = "candidate_boosting.study:main"
-paper002 = "candidate_boosting.study:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/candidate_boosting"]
