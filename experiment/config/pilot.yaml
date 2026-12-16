@@ -1,0 +1,28 @@
+schema_version: 1
+study: paper-002-pilot-v1
+datasets: [wisconsin, adult, wine]
+outer_folds: 5
+inner_folds: 3
+split_seed: 20260924
+tuning_seed: 1729
+final_seeds:
+  wisconsin: [11, 29, 47, 71, 101]
+  adult: [11, 29, 47]
+  wine: [11, 29, 47, 71, 101]
+n_estimators: 200
+n_jobs: 4
+subsample: 0.8
+colsample_bytree: 0.8
+base_grid:
+  max_depth: [2, 4]
+  learning_rate: [0.05, 0.1]
+  min_child_weight: [1.0, 5.0]
+  reg_lambda: [1.0, 5.0]
+candidate_grid: [2, 4, 8]
+gain_fractions: [0.8, 0.9, 0.95, 1.0]
+history_window: 10
+dropout_grid: [0.1, 0.3]
+extended_rounds: [400, 800, 1600]
+matrix_budget_hours: 20
+total_budget_hours: 24
+smoke: false

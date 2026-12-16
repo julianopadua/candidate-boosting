@@ -1,0 +1,391 @@
+\documentclass{article}
+\usepackage{arxiv}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,graphicx,microtype}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\newtheorem{proposition}{Proposition}
+\providecommand{\paperResultsDir}{generated/pilot}
+\providecommand{\paperSuppDir}{generated/supplement}
+% The supplied style leaves the keyword line ragged right. Center it, and keep each term intact.
+\def\keywords#1{\par\addvspace\medskipamount{\centering
+\def\and{\unskip\ $\cdot$\ \allowbreak}%
+\keywordname\enspace\ignorespaces#1\par}}
+\title{Stochastic Candidate Selection in Newton Tree Boosting: Generalization, Diversity, and Computational Cost}
+\author{%
+Juliano Eleno Silva P\'adua\thanks{Corresponding author. \texttt{julianopadua@estudante.ufscar.br}. ORCID 0009-0005-8446-7699.},
+Alexandre Luis Magalh\~aes Levada\thanks{\texttt{alexandre.levada@ufscar.br}.}\\
+Department of Computing\\
+Federal University of S\~ao Carlos\\
+13565-905, S\~ao Carlos-SP, Brazil}
+\date{15 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Gradient boosting constructs an additive predictor by appending one tree at a time, and stochastic variants already alter that tree because each stage draws a fresh subset of rows or columns. Once several finished continuations are grown from the same parent, however, a further choice arises. The algorithm may retain the continuation whose training loss decreases the most, or it may apply a gain-constrained diversity rule that restricts attention to candidates preserving a prescribed fraction of the best positive drop and then selects the least redundant survivor. We therefore investigate whether selecting among multiple finished continuations improves outer log loss or RMSE relative to a single continuation, and whether adding the redundancy constraint changes outer loss once training-loss selection is already permitted. Five grouped outer folds on Wisconsin Diagnostic, pooled Adult, and white Wine Quality share the conventional hyperparameters selected on a native XGBoost reference. Every predeclared paired contrast has an approximate corrected 95 percent interval that includes zero, and the point estimates do not consistently favor candidate search across the three datasets. Fit time nevertheless increases by about an order of magnitude, because multiple trees are constructed at each round while only one is retained. In a supplementary evaluation on the same splits, allowing native XGBoost to spend the extra wall time on additional rounds degrades outer loss on Adult and Wine, whereas a 200-round LightGBM model with gradient-based one-side sampling is faster and, under mapped hyperparameters, does not outperform the selected candidate method. Our proved descent result covers accepted training updates under the gain floor. Since that gain is evaluated on the fitting rows, the same argument leaves test risk unordered.
+\end{abstract}
+\keywords{Newton~tree~boosting \and candidate~selection \and ensemble~diversity \and generalization}
+
+\section{Introduction}
+When a boosted ensemble is grown stage by stage, the predictor after round \(t-1\) is a training margin vector \(F_{t-1}\in\mathbb{R}^n\), with one coordinate for each training row, and the tree appended at round \(t\) adds an increment to those coordinates. Friedman's gradient boosting machine constructs that increment from the loss gradient, and its stochastic variant draws a subset of rows at each stage \citep{friedman2001,friedman2002}, whereas XGBoost fits a regularized second-order tree with both row and column subsampling inside tree construction \citep{chen2016xgboost}. Those mechanisms already change which tree is appended, since each stage sees a different subsample of rows or features. Comparing several finished trees grown from the same parent poses a distinct question, however, because the subsampling draw occurs before any rule inspects the realized training loss of the completed continuations, and only one continuation is retained.
+
+From a frozen native booster, each candidate receives its own seed, the training parameters are reapplied, and exactly one native tree is appended. Under this shared mechanism, method B stops after a single draw, method C retains the candidate with the largest positive training-loss drop in a pool, and method D, at the same pool size, selects the least redundant candidate among those preserving a prescribed fraction of that best positive drop. Redundancy is defined as the maximum absolute cosine, in the current second-derivative geometry, between the candidate increment and a short window of recently accepted increments. A candidate is admitted according to its realized drop in mean empirical loss on the fitting rows after the native tree has been appended, whereas the sum of split gains remains a diagnostic of the tree that was grown.
+
+The empirical comparison therefore evaluates three questions: whether method C lowers outer log loss or RMSE relative to method B, whether method D lowers that loss further when pool size is held fixed, and whether any observed change justifies the computational cost of building and discarding rejected trees. Native XGBoost (A), DART, and an average of four native models (AVG) provide context for these primary contrasts. Moreover, a supplementary run on the same grouped splits examines how native XGBoost behaves when allowed to continue training until its wall time matches method C, and how a 200-round LightGBM model with gradient-based one-side sampling performs under hyperparameters mapped from the native reference \citep{ke2017lightgbm}.
+
+Whenever the admissible set is nonempty, an accepted update of method D decreases the training loss by at least a positive numerical tolerance, and nonnegativity of the loss then forces the sequence of accepted training risks to converge to a finite limit. Nevertheless, that guarantee remains confined to the fitting rows, because a finite pool of greedy trees supplies no assurance that it tracks a population gradient, and test risk is consequently left outside the proof. Furthermore, an unconstrained additive score that subtracts redundancy from normalized gain can discard almost all available descent; the implemented rule therefore enforces a hard gain floor, justified by the counterexample in Appendix~\ref{app:additive}.
+
+Stochastic boosting, diversity penalties, and randomized weak-learner search are already established in the literature \citep{friedman2002,bourel2024,lu2018}. The remainder of this paper separates those prior operations from post-tree selection among finished continuations of a fixed parent. Section~\ref{sec:related} reviews the relevant boosting and evaluation literature, Section~\ref{sec:background} presents the native Newton update and the limits of fixed-parent order statistics, Section~\ref{sec:method} specifies the continuation and acceptance rules together with the empirical-risk descent proposition, Section~\ref{sec:experiments} reports the frozen benchmark and supplementary controls, and Section~\ref{sec:conclusions} summarizes the findings and scope boundaries. Under this design, an outer log loss or RMSE that does not decrease remains a substantive outcome of the comparison.
+
+\section{Related Work}\label{sec:related}
+Gradient boosting constructs an additive predictor by numerical optimization in function space, where the target \(F^\star\) minimizes the expected loss of a response given the predictors and each stage appends one base learner to the current expansion \citep{friedman2001}. At stage \(m\), the negative gradient of the loss is evaluated at the current prediction on every training row, yielding working residuals to which the next learner is fit. A line search then selects the step coefficient before the expansion is updated, and the framework specializes directly to regression trees under squared error, absolute deviation, Huber loss, and multiclass logistic likelihood. Shrinkage replaces the full line-search step by a fraction \(\nu\in(0,1]\), so a smaller \(\nu\) typically requires more stages to reach a comparable training fit. The methods studied below preserve that stagewise residual fit inside each native tree, whereas the acceptance criterion acts only after a complete tree has been appended, using the realized drop in mean empirical loss on the fitting rows.
+
+Stochastic gradient boosting inserts one subsampling draw into that stagewise loop \citep{friedman2002}. At each stage a subsample is drawn without replacement, and both the base learner and its update are computed on that subsample, so the procedure recovers the deterministic algorithm when the subsample equals the full training set. The fraction \(f=\tilde N/N\), where \(\tilde N\) is the subsample size, governs how strongly successive stages vary. At \(f=1/2\) the subsample size approaches that of a bootstrap draw, the computational work per stage falls roughly by \(f\), and a smaller \(f\) increases the variance of the individual base learner. Friedman introduced this subsampling step to improve approximation accuracy and curb overfitting from high-capacity base learners, drawing an explicit analogy with bagging. In bagging, however, the base learner is replaced by an average of learners fit on bootstrap samples, whereas stochastic boosting applies a single subsample inside an additive sequence without averaging across independent trees.
+
+XGBoost integrates row subsampling and column subsampling directly into a regularized Newton tree with a second-order split criterion \citep{chen2016xgboost}. Methods B, C, and D inherit that native subsampling mechanism and introduce a subsequent selection stage, because they grow several complete one-tree continuations from the same parent booster and retain only one. Comparing finished trees is therefore a decision executed after subsampling and tree construction have already occurred.
+
+Randomized Gradient Boosting Machine restricts which weak learners are searched at each iteration and establishes computational guarantees for that restriction \citep{lu2018}. Because that randomization operates while the weak learner is still being constructed, its guarantees do not transfer to a rule that first grows complete native continuations and only then selects among them. Similarly, a functional-optimization analysis of gradient boosting emphasizes strong convexity when iterations continue without early stopping \citep{biau2017}. Logistic loss on separable data need not possess a compact level set, however, and practical implementations halt at a finite round cap or when a finite pool yields no positive gain, so that asymptotic convergence argument does not describe this code. DART introduces a different form of randomization by dropping previously added trees while fitting the next update, which alters the parent margin seen by that update \citep{dart2015}. In contrast, the rule examined here compares new continuations of a fixed parent, and DART enters the benchmark only as a contextual control at the same nominal round budget.
+
+Diversity has also been incorporated directly into boosting for regression ensembles \citep{bourel2024}. The thematic overlap lies in encouraging non-redundant updates, whereas the acceptance rule tested here is narrower and constrained by an explicit gain floor. A finished native continuation is eligible only when its empirical-loss drop is numerically positive and attains at least a fraction \(\alpha\) of the best positive drop in the current pool, after which the survivor with the smallest recent absolute cosine in the current Hessian geometry is selected. We do not transfer the convergence theorem of \citet{bourel2024}, and because prior literature has not been exhaustively verified for this exact post-tree rule, the experiments evaluate the procedure strictly as implemented.
+
+Other uses of candidate selection and subsampling in boosting act on different objects during split or rule construction. For instance, in a boosting tagger for natural language processing, candidate search evaluates restricted linguistic rules to accelerate feature-rich tagging and chunking rather than comparing completed Newton trees \citep{iwakura2008}. Likewise, LightGBM's gradient-based one-side sampling (GOSS) retains instances with large gradients and subsamples the remaining instances when estimating split gains \citep{ke2017lightgbm}. Because GOSS modifies which rows enter split evaluation rather than comparing finished continuations, the supplementary LightGBM fit serves as an independent fast booster on the same folds under hyperparameters mapped from the native reference.
+
+Outer-fold comparisons must account for the statistical dependence induced by shared training and test partitions. Paired differences across cross-validation folds are not independent draws, and an estimator that accounts only for test-set variability while ignoring training-set randomness understates the variance and can label a noisy difference as reliable \citep{nadeau2003}. Because the sample variance across repeated cross-validation folds is biased downward, the corrected resampled \(t\) interval scales that variance by \(1/J+n_{\mathrm{test}}/n_{\mathrm{train}}\) before applying a Student critical value with \(J-1\) degrees of freedom. The intervals reported below apply this correction to five seed-averaged outer-fold differences and quantify uncertainty for this specific design. Finally, while rank-based tests across many benchmarks can support global classifier rankings \citep{demsar2006}, three datasets do not sustain such inference, and no multi-dataset significance test is reported.
+
+\section{Theoretical Background}\label{sec:background}
+A native XGBoost round begins from a margin vector \(F_{t-1}\in\mathbb{R}^n\). Each coordinate \(F_{t-1}(x_i)\) stores the raw score of training row \(i\) after the trees accepted so far, including the constant initial score, and the tree appended at round \(t\) is a function \(f_t\) that adds one scalar update to each coordinate. Before the first round, that initial margin is set to the clipped mean of the fitting target, so every candidate in round 1 extends the same constant parent. The library chooses \(f_t\) by minimizing the regularized objective
+\[
+\sum_{i=1}^{n}\ell\bigl(y_i,F_{t-1}(x_i)+f_t(x_i)\bigr)+\Omega(f_t),
+\]
+where \(\Omega(f)=\gamma T+\frac12\lambda\sum_{j=1}^{T}w_j^2\) penalizes the number of leaves \(T\) through \(\gamma\) and the squared leaf weights through the L2 penalty \(\lambda\) \citep{chen2016xgboost}. A second-order Taylor expansion in the margin replaces the loss sum by
+\[
+\sum_{i=1}^{n}\left(g_i f_t(x_i)+\frac12 h_i\bigl(f_t(x_i)\bigr)^{2}\right),
+\]
+where \(g_i\) and \(h_i\) are the first and second derivatives of \(\ell\) at \(F_{t-1}(x_i)\). For a fixed partition of rows into leaves, the leaf weight minimizing this quadratic approximation plus \(\Omega\) is
+\[
+w_j^\star=-\frac{\sum_{i\in I_j}g_i}{\sum_{i\in I_j}h_i+\lambda}.
+\]
+A proposed split is scored by its reduction of this regularized quadratic. Letting \(G\) and \(H\) denote the scalar sums of \(g_i\) and \(h_i\) within a node, the gain from partitioning that node into left and right children is
+\[
+\frac12\left(\frac{G_{\mathrm{left}}^{2}}{H_{\mathrm{left}}+\lambda}+\frac{G_{\mathrm{right}}^{2}}{H_{\mathrm{right}}+\lambda}-\frac{G^{2}}{H+\lambda}\right)-\gamma.
+\]
+These scalar node sums are distinct from the diagonal matrix \(H_t=\mathrm{diag}(h_1,\ldots,h_n)\) of per-row second derivatives used later to measure redundancy. Before the update is written into the margin, the learning rate scales the leaf weights, and the row and column subsamples are drawn from the candidate seed, so two seeds starting from the same parent generally produce different trees. Maximum depth and minimum child weight further restrict which splits the histogram search may retain. That split search, leaf-weight calculation, and native split gain remain untouched by the selection rule.
+
+Candidate selection enters only after that native tree update has completed. Starting from the saved parent booster, each candidate receives a distinct seed and appends one native tree, yielding a new raw margin \(F_{t,b}\) on the fitting rows. Since the learning rate is already incorporated into \(F_{t,b}\), the increment \(u_{t,b}=F_{t,b}-F_{t-1}\) is the exact update seen by the selection step, and no secondary line search is performed. The acceptance score is the realized drop in mean empirical loss on the fitting rows,
+\[
+\Delta_t(b)=L(F_{t-1})-L(F_{t,b}).
+\]
+Although a second-order Taylor approximation of this drop and the native split gains are recorded as diagnostics, neither quantity determines which candidate is accepted. Method B performs this continuation once, whereas methods C and D evaluate a pool of \(B\) candidate seeds and, whenever at least one continuation reduces training loss beyond the numerical tolerance, replace the parent with the accepted booster. The subsequent round then grows from the margin of that chosen tree. Thus, the intervention operates strictly as a choice among finished continuations while leaving the underlying Newton tree builder intact.
+
+The empirical loss whose drop defines \(\Delta_t(b)\) is the sample average
+\[
+L(F)=\frac1n\sum_{i=1}^n \ell(y_i,F(x_i)).
+\]
+For binary labels \(y_i\in\{0,1\}\), the logistic loss is \(\ell(y,F)=\log(1+e^{F})-yF\), giving \(g_i=p_i-y_i\) and \(h_i=p_i(1-p_i)\), where \(p_i=\sigma(F_i)\) and \(\sigma\) denotes the logistic sigmoid. For a real-valued target, the loss is half squared error, \(\ell(y,F)=\frac12(F-y)^2\), which gives \(g_i=F_i-y_i\) and \(h_i=1\). Both averages are nonnegative, and a positive \(\Delta_t(b)\) indicates that candidate \(b\) reduced training risk from the current parent. Although these \(g_i\) and \(h_i\) match the derivatives inside XGBoost's quadratic approximation, the selection step evaluates the exact empirical average after tree construction, because a split gain measures a regularized local reduction on the node's rows, whereas \(\Delta_t(b)\) measures the global change in \(L\) across the entire fitting sample.
+
+Consider next a fixed parent \(F_{t-1}\) and an infinite sequence of candidate gains, with \(M_B=\max\{\Delta_1,\ldots,\Delta_B\}\). Pointwise, \(M_{B+1}\ge M_B\), because the larger pool contains all elements of the smaller one. When the gains are integrable, \(\mathbb{E}[M_B]\) is therefore nondecreasing in \(B\), and independence across candidates is unnecessary for this nested-pool monotonicity. Nevertheless, this inequality does not order full training trajectories. Because each accepted tree alters the next parent state, a larger pool leads to a different sequence of parents, so the outer test loss of a run with \(B=8\) need not fall below that of a run with \(B=2\). Consequently, the pool-response curves in Section~\ref{sec:experiments} must be evaluated empirically.
+
+An analogous caveat governs redundancy-based selection. For a simple average of \(M\) predictors with common variance \(\sigma^2\) and pairwise correlation \(\rho\), the variance of the average equals \(\rho\sigma^2+(1-\rho)\sigma^2/M\). Boosting, however, is a sequential sum of updates fitted to evolving residuals rather than an average of identically distributed predictors, so that variance identity does not govern the boosted ensemble studied here. An increment that is nearly orthogonal to recent updates in the geometry induced by \(H_t\) can still degrade test loss whenever its empirical gain, evaluated on the same rows that grew the tree, rewards sample-specific noise.
+
+\section{Proposed Method}\label{sec:method}
+\subsection{Continuations}
+At round \(t\), every candidate increment \(u_{t,b}\) starts from a native XGBoost booster serialized after \(t-1\) accepted rounds, initialized at round 0 with the clipped mean of the fitting target. For candidate \(b\in\{1,\ldots,B\}\), the saved parent booster is restored, the configured depth, learning rate, minimum child weight, L2 penalty, row subsample, and column subsample are reapplied, and the random seed is set to a deterministic function of the model seed, round \(t\), and candidate index \(b\). Exactly one native tree is appended, and the continuation raises an error if the booster's round count does not increment by one, ensuring that every candidate represents a single-tree continuation. Within a round, candidates therefore share the same parent margin and differ only through their seed-driven row and column subsamples. Candidate draws are never shared across distinct trajectories, so two runs with different parents do not couple their random draws merely because they use the same pool size.
+
+\subsection{Acceptance}
+A candidate continuation is admissible only when its empirical-loss drop clears a positive numerical tolerance and, under method D, retains a prescribed fraction of the best drop in the pool. Let \(\tau_t=10^{-12}\max\{1,L(F_{t-1})\}\) and \(\Delta_t^{\max}=\max_{1\le c\le B}\Delta_t(c)\). For a gain fraction \(\alpha\in(0,1]\), the admissible set is
+\[
+\mathcal A_t(\alpha)=\{b\in\{1,\ldots,B\}:\Delta_t(b)>\tau_t\text{ and }\Delta_t(b)\ge \alpha\Delta_t^{\max}\}.
+\]
+Method C fixes \(\alpha=1\), restricting \(\mathcal A_t(1)\) to candidates that achieve the maximum positive gain, with ties broken by the smallest candidate index. Method D uses the \(\alpha\) selected on inner cross-validation folds and chooses the member of \(\mathcal A_t(\alpha)\) that minimizes redundancy, breaking ties by larger \(\Delta_t(b)\) and then smaller index \(b\). When the accepted history window is empty, the redundancy score is set to zero, so the maximizer of \(\Delta_t(b)\) wins whenever it exceeds \(\tau_t\); the first accepted step is therefore always a maximum-gain step. If \(\mathcal A_t(\alpha)\) is empty, training terminates early and returns the current parent booster. None of the pilot runs reported in Section~\ref{sec:experiments} triggered early stopping within 200 rounds, so all primary models retain the full round budget.
+
+Redundancy compares a candidate increment \(u=u_{t,b}\) against the window \(\mathcal H_t\) of the last \(K=10\) accepted increments using the diagonal second-derivative matrix \(H_t=\mathrm{diag}(h_1,\ldots,h_n)\) evaluated at \(F_{t-1}\). Let \(\langle v,w\rangle_{H_t}=v^\top H_t w\) and \(\|v\|_{H_t}=\sqrt{v^\top H_t v}\). When \(\mathcal H_t\) is empty, \(R_t(u)=0\). When \(\mathcal H_t\) is nonempty and \(\|u\|_{H_t}\le 10^{-15}\), the score is set to \(R_t(u)=1\) so that a nearly zero update counts as maximally redundant and cannot win on diversity alone. Otherwise, letting \(\mathcal H_t^+=\{v\in\mathcal H_t:\|v\|_{H_t}>10^{-15}\}\), the Hessian redundancy score is
+\[
+R_t(u)=\begin{cases}
+0, & \text{if }\mathcal H_t^+=\emptyset,\\
+\max_{v\in\mathcal H_t^+}\dfrac{|\langle v,u\rangle_{H_t}|}{\|v\|_{H_t}\,\|u\|_{H_t}}, & \text{otherwise,}
+\end{cases}
+\]
+clipped to \([0,1]\) for numerical safety. Two diagnostic variants preserve the same candidate pool and gain floor while replacing \(H_t\) in \(R_t(u)\): unweighted cosine sets \(H_t=I\), whereas Pearson centers \(u\) and each \(v\in\mathcal H_t\) by their sample means before computing the unweighted absolute cosine. Consequently, any discrepancy between Pearson and Hessian redundancy confounds centering with second-derivative weighting. For half squared error, \(h_i=1\) for all rows, so \(H_t=I\) and the Hessian and unweighted cosine scores coincide identically.
+
+\begin{proposition}\label{prop:descent}
+If \(\mathcal A_t(\alpha)\) is nonempty, every accepted update satisfies \(\Delta_t(b^*)>\tau_t>0\), and therefore \(L\) strictly decreases. If training continues by accepted updates and \(L\) is the logistic loss or half squared error, the sequence of accepted training risks converges to a finite limit.
+\end{proposition}
+\begin{proof}
+Because the accepted index \(b^*\) belongs to \(\mathcal A_t(\alpha)\), its empirical-loss drop satisfies \(\Delta_t(b^*)>\tau_t>0\), and \(L(F_t)=L(F_{t-1})-\Delta_t(b^*)<L(F_{t-1})\). Both logistic loss and half squared error are averages of nonnegative per-row terms, so the sequence of accepted training risks is strictly decreasing and bounded below by zero. Every monotone bounded sequence of real numbers converges to a finite limit.
+\end{proof}
+Proposition~\ref{prop:descent} guarantees monotone descent of empirical training risk along accepted updates, and nothing stronger. Extending this statement to show that \(\nabla L\) vanishes would require the best gain in every visited pool to satisfy a uniform lower bound proportional to a squared projected gradient, together with exact tree optimization. A finite random pool of greedy histogram trees establishes neither condition. Appendix~\ref{app:cond-gradient} states that conditional gradient argument explicitly, and Appendix~\ref{app:additive} presents the counterexample showing why an unconstrained additive penalty on redundancy can forfeit nearly all available descent, motivating the hard gain floor \(\alpha\).
+
+Table~\ref{tab:notation} summarizes the per-round notation, and Algorithm~\ref{alg:round} details one boosting round of method D.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Symbols used for one boosting round on a fixed fitting sample.}
+\label{tab:notation}
+\begin{tabular}{ll}
+\toprule
+Symbol & Operational meaning \\
+\midrule
+\(F_{t-1}\) & Native margin before round \(t\), including prior shrinkage \\
+\(u_{t,b}\) & Margin increment after appending candidate \(b\) \\
+\(\Delta_t(b)\) & Drop in mean empirical loss on the fitting rows \\
+\(\alpha\) & Minimum fraction of \(\Delta_t^{\max}\) required by method D \\
+\(\tau_t\) & Numerical tolerance \(10^{-12}\max\{1,L(F_{t-1})\}\) \\
+\(K\) & Number of recent accepted increments in the redundancy window \\
+\(R_t(u)\) & Maximum absolute cosine redundancy over the last \(K\) updates \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{algorithm}[t]
+\caption{One round of gain-constrained selection (method D).}
+\label{alg:round}
+\begin{algorithmic}[1]
+\State Restore the native parent \(F_{t-1}\).
+\For{\(b=1,\ldots,B\)}
+  \State Append one native tree using the deterministic seed of candidate \(b\).
+  \State Evaluate \(\Delta_t(b)=L(F_{t-1})-L(F_{t,b})\) on the fitting rows.
+  \State Compute redundancy \(R_t(u_{t,b})\) against the last \(K\) accepted increments.
+\EndFor
+\State Form \(\mathcal A_t(\alpha)=\{b:\Delta_t(b)>\tau_t\text{ and }\Delta_t(b)\ge\alpha\Delta_t^{\max}\}\).
+\If{\(\mathcal A_t(\alpha)\) is empty}
+  \State Stop and retain the parent \(F_{t-1}\).
+\Else
+  \State Accept the candidate in \(\mathcal A_t(\alpha)\) with lowest \(R_t(u_{t,b})\), breaking ties by larger \(\Delta_t(b)\) and smaller \(b\).
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+Method C executes Algorithm~\ref{alg:round} with \(\alpha=1\), so every admissible candidate maximizes positive empirical gain, whereas method B restricts the same procedure to \(B=1\).
+
+\section{Experiments and Results}\label{sec:experiments}
+\subsection{Data and splits}
+We evaluate the selection rule under a single frozen grouped cross-validation split on three public UCI tabular datasets: Wisconsin Diagnostic, pooled Adult, and white Wine Quality. In each dataset, identical raw predictor rows are assigned to the same fold so that exact feature duplicates cannot appear on both sides of any train-test boundary. The dimensions below describe the exact matrices processed by the frozen run.
+
+Wisconsin Diagnostic contains 569 rows and 30 numeric predictors with no missing entries. Every predictor row is unique, so the 569 groups coincide with the 569 observations and no group contains conflicting labels. The binary target distinguishes 212 malignant from 357 benign tissue samples. Median imputation leaves all entries unchanged, so each learner operates on a matrix in \(\mathbb{R}^{n\times 30}\) with binary targets in \(\{0,1\}\).
+
+Adult pools the official UCI training and test partitions into 48{,}842 rows and 14 predictors, retaining the census weight \texttt{fnlwgt} as an ordinary predictor in accordance with the frozen protocol. The binary target indicates annual income above 50{,}000 dollars, with 11{,}687 positive and 37{,}155 negative observations. Missing categorical entries are encoded as \texttt{?}, totaling 6{,}465 cells across the dataset; imputation and one-hot encoding are therefore fit exclusively on each training fold and applied to the corresponding held-out rows. Hashing the raw predictor rows yields 48{,}785 unique groups. Five groups contain rows with disagreeing labels, and the protocol preserves them while keeping every copy of a repeated predictor row within the same fold, avoiding both target deletion and leakage across folds.
+
+White Wine Quality comprises 4{,}898 rows and 11 numeric predictors with no missing values. The target is the sensory quality rating, an integer from 3 to 9 with counts 20, 163, 1{,}457, 2{,}198, 880, 175, and 5, modeled as a continuous response under RMSE. Only 3{,}961 predictor rows are distinct, and none of the duplicate groups contains conflicting scores. Grouping identical predictor rows into the same fold prevents any regression model from evaluating a duplicate observation in the test fold while training on its exact copy.
+
+All methods share five outer folds and three inner folds generated with split seed 20260924. Numeric predictors are median-imputed and categorical predictors are one-hot encoded strictly inside each training partition. No class weighting, probability calibration, or threshold tuning is applied. Secondary thresholded metrics use the fixed probability threshold 0.5, because the predeclared primary endpoints are log loss for classification and RMSE for regression.
+
+\subsection{Frozen design}
+The conventional hyperparameter grid spans maximum depth in \(\{2,4\}\), learning rate in \(\{0.05,0.1\}\), minimum child weight in \(\{1,5\}\), and L2 penalty in \(\{1,5\}\), with both row and column subsampling fixed at 0.8. Within each outer training partition, this grid is tuned on native method A via inner cross-validation and then frozen for every remaining method. Method C selects its candidate pool size \(B\in\{2,4,8\}\), method D inherits that pool size and selects \(\alpha\in\{0.8,0.9,0.95,1\}\) with history length \(K=10\), and DART selects its dropout rate in \(\{0.1,0.3\}\) while inheriting A's conventional parameters. Four-model averaging (AVG) also inherits A's parameters and averages predictions across four native boosters fit with distinct seeds. Final outer evaluations use five seeds on Wisconsin and Wine and three seeds on Adult under a common budget of 200 rounds. Extended native and DART fits at 400, 800, and 1{,}600 rounds were pruned by the pre-run timing budget before any outer metric was computed, and are therefore absent from the primary matrix.
+
+Because the conventional grid is selected on native A and then held fixed, methods B, C, D, DART, and AVG are evaluated specifically under the native reference configuration. Whether method C would perform differently under an independent full hyperparameter search for each algorithm remains outside this staged mechanistic protocol. Inner validation uses only training partitions, and outer scores never influence the choice of pool size, \(\alpha\), or reported endpoints.
+
+The predeclared contrasts are A versus B, B versus C, and C versus D, where a positive paired difference indicates that the second method achieves lower primary loss. Within each outer fold, paired differences are first averaged across seeds. An approximate Nadeau-Bengio resampling correction then inflates the sample variance across the five fold means by the test-to-train size ratio before computing a Student \(t\) interval on four degrees of freedom \citep{nadeau2003}. Because five outer folds provide only four degrees of freedom, these corrected intervals are necessarily wide and serve as an approximate dependence adjustment for this design rather than a distribution-free finite-sample guarantee.
+
+\subsection{Primary results}
+The frozen run \texttt{pilot-01} completed on 24 September 2026. Verification of all 845 outer result units against the run manifest confirmed that every accepted method D step satisfied its configured gain fraction up to the numerical tolerance \(\tau_t\). No outer fit stopped early for lack of a positive gain, so every retained tree count for methods A through DART equals 200, whereas methods C and D construct substantially more trees because rejected candidates must still be built. On Adult, for instance, inner folds selected \(B=8\) on four of the five folds, so method C constructed an average of 1{,}440 trees to retain 200 rounds.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/paired-effects.pdf}
+\caption{Paired primary-loss reduction of the second method in each predeclared contrast. Positive values favor the second method. Intervals are approximate corrected 95 percent intervals on five fold means.}
+\label{fig:paired}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/learning-curves.pdf}
+\caption{Outer primary loss against the number of retained rounds, averaged over folds and seeds, for A, B, C, and D.}
+\label{fig:curves}
+\end{figure}
+
+\IfFileExists{\paperResultsDir/results.tex}{\input{\paperResultsDir/results.tex}}{}
+
+Tables~\ref{tab:wisconsin} through~\ref{tab:effects} and Figures~\ref{fig:paired} and~\ref{fig:curves} summarize the primary outer outcomes. On Wisconsin (Table~\ref{tab:wisconsin}), mean outer log losses are 0.09863 for A, 0.09858 for B, 0.09880 for C, and 0.09726 for D. Moving from B to C slightly raises the point estimate, whereas moving from C to D lowers it by about 1.6 percent of C's loss; however, the corrected 95 percent interval for C versus D spans \([-0.00764, 0.01073]\) and includes zero (Table~\ref{tab:effects}, Figure~\ref{fig:paired}). On Adult (Table~\ref{tab:adult}), the corresponding means are 0.27709, 0.27706, 0.27603, and 0.27603. Here B versus C comes closest to excluding zero, yet its lower bound remains slightly negative at \(-0.00004\), so the point estimate favors C while the corrected interval does not. Method D matches C at the printed precision on Adult because two of the five folds selected \(\alpha=1\) (Table~\ref{tab:selected}), reducing D to the gain maximizer, while the remaining folds experienced small redundancy shifts. On Wine (Table~\ref{tab:wine}), mean RMSE values are 0.70242, 0.70199, 0.70285, and 0.70164; thus C is slightly worse than B and D is slightly better than C, while every paired interval on Wine includes zero (Table~\ref{tab:effects}).
+
+The three datasets therefore do not agree even on the sign of B versus C. Adult is the only dataset on which the point estimate of C improves over B, and that difference amounts to roughly one thousandth of log loss inside an interval crossing zero, whereas Wisconsin and Wine shift in the opposite direction. Diversity selection (C versus D) shows its largest favorable point estimate on Wisconsin and a near-zero difference on Adult, and none of the corrected intervals separates D from C. As Figure~\ref{fig:curves} illustrates, the outer learning curves of A, B, C, and D remain tightly overlapping across the 200 retained rounds on all three datasets.
+
+At the same 200-round budget, DART performs worse on every dataset, reaching log losses of 0.13676 on Wisconsin and 0.30715 on Adult and an RMSE of 0.72689 on Wine (Tables~\ref{tab:wisconsin} through~\ref{tab:wine}). Because that comparison matches nominal rounds rather than wall time, it also highlights computational cost: on Adult, DART averages 47.554 seconds of fit time compared with 17.979 seconds for selected C, so DART is already slower than the candidate method it contextualizes and is not given additional rounds in the supplement. Four-model averaging (AVG) retains 800 trees and achieves mean losses of 0.09769 on Wisconsin, 0.27654 on Adult, and 0.70155 on Wine. Those point estimates improve slightly over native A at the cost of a fourfold increase in ensemble size, serving as context for maintaining multiple trajectories rather than discarding rejected trees.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/runtime.pdf}
+\caption{Mean fit time and outer primary loss. Candidate methods sit to the right of native A because they construct several trees per retained round.}
+\label{fig:runtime}
+\end{figure}
+
+Whereas outer-loss intervals overlap across methods A through D, fit times separate them sharply (Figure~\ref{fig:runtime} and Tables~\ref{tab:wisconsin} through~\ref{tab:wine}). Mean fit times are 0.083, 0.349, 1.015, and 0.984 seconds for A, B, C, and D on Wisconsin; 0.462, 2.804, 17.979, and 17.213 seconds on Adult; and 0.111, 0.499, 2.221, and 2.219 seconds on Wine. Method B is already several times slower than native A because each round restores a serialized booster and appends one tree outside the native C++ loop, and methods C and D multiply that overhead across the candidate pool. On Adult, selected C runs roughly 39 times slower than native A while changing outer log loss by about \(0.001\).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/pool-response.pdf}
+\caption{Outer and training primary loss against the candidate pool, including pool sizes that inner validation did not select.}
+\label{fig:pool}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/alpha-response.pdf}
+\caption{Outer and training primary loss against the gain fraction \(\alpha\), at each fold's selected pool.}
+\label{fig:alpha}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\paperResultsDir/redundancy.pdf}
+\caption{Mean difference between the accepted redundancy and the redundancy of the gain maximizer in the same pool. Negative values mean the diversity rule accepted a less redundant increment.}
+\label{fig:redundancy}
+\end{figure}
+
+Figures~\ref{fig:pool} and~\ref{fig:alpha} display the response of training and outer loss across candidate pool sizes \(B\) and gain fractions \(\alpha\). These curves are strictly descriptive, because primary C and D configurations were fixed by inner validation, and they provide no basis for post-hoc selection on outer folds. Across larger pools, training loss decreases more consistently than outer loss, which is expected when candidate selection on the fitting rows exploits sample-specific variation that held-out folds do not share. Table~\ref{tab:redundancy} shows that Hessian, unweighted cosine, and Pearson redundancy metrics produce closely similar outer losses, and on Wine the Hessian and unweighted cosine rules yield identical printed RMSE values (0.70164), as predicted by \(H_t=I\) under squared error. Moreover, Figure~\ref{fig:redundancy} confirms that method D consistently accepts increments with lower redundancy than the gain maximizer in the same pool, demonstrating that the geometric mechanism remains active even when outer loss does not respond.
+
+Table~\ref{tab:redundancy} quantifies this separation through two diagnostics per rule. First, the mean gain ratio (accepted gain divided by the best gain in the same round) stays close to one under the Hessian rule, averaging 0.9698 on Wisconsin, 0.9863 on Adult, and 0.9947 on Wine, confirming that method D does not trade away substantial training descent. Second, the mean redundancy change relative to the gain maximizer in the same pool is \(-0.0539\) on Wisconsin, \(-0.0220\) on Adult, and \(-0.0099\) on Wine, with comparable shifts for cosine and Pearson. The rule thus operates as intended by selecting less aligned increments while preserving nearly all empirical gain, and its largest geometric shift occurs on Wisconsin, where D's outer point estimate is most favorable. Because the corrected outer intervals still include zero, however, that geometric change remains a verified property of training geometry rather than established outer generalization.
+
+Prediction time is negligible beside training cost. Mean prediction times for selected C are roughly 0.0012 seconds on Wisconsin, 0.019 seconds on Adult, and 0.0015 seconds on Wine, so any practical case for candidate search rests on justifying its fit-time overhead.
+
+Within-fold seed standard deviations of primary loss across methods A through D lie around 0.004 to 0.006 on Wisconsin, 0.0002 to 0.0004 on Adult, and about 0.002 on Wine (Tables~\ref{tab:wisconsin} through~\ref{tab:wine}). Adult exhibits smaller seed spread because of its much larger sample size and loss scale rather than an intrinsic property of candidate selection, and that stability has not been established beyond this design.
+
+Comparing training and outer losses directly confirms the gap between in-sample optimization and generalization. On Wisconsin, mean training log loss drops from 0.01493 for A to 0.01369 for C, whereas outer log loss moves slightly upward from 0.09863 to 0.09880. On Adult, training log loss decreases from 0.26216 for A to 0.25950 for C while outer log loss shifts from 0.27709 to 0.27603. On Wine, training RMSE falls from 0.58175 for A to 0.57258 for C while outer RMSE edges up from 0.70242 to 0.70285. Optimizing the empirical training criterion across a candidate pool can therefore reliably lower training risk without producing a corresponding reduction in outer risk.
+
+\subsection{Secondary endpoints}
+Log loss and RMSE serve as primary endpoints because they match the exact losses optimized during selection. By contrast, thresholded accuracy is insensitive on Wisconsin, where classes are already nearly separable in rank, and can be misleading on Adult, where the positive class is a minority. Table~\ref{tab:secondary-cls} and Table~\ref{tab:secondary-reg} report descriptive means over the same fold and seed cells as the primary tables; none of these metrics influenced model selection.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mean outer ranking and thresholded metrics for the classification datasets. Averages are over folds and final seeds. C and D are the inner-selected variants.}
+\label{tab:secondary-cls}
+\begin{tabular}{llrrrrr}
+\toprule
+Dataset & Method & ROC AUC & AP & Brier & Bal. acc. & F1 \\
+\midrule
+Wisconsin & A & 0.9923 & 0.9917 & 0.0248 & 0.9649 & 0.9523 \\
+Wisconsin & B & 0.9924 & 0.9917 & 0.0249 & 0.9655 & 0.9538 \\
+Wisconsin & C & 0.9926 & 0.9917 & 0.0254 & 0.9655 & 0.9538 \\
+Wisconsin & D & 0.9928 & 0.9920 & 0.0244 & 0.9658 & 0.9544 \\
+Wisconsin & DART & 0.9909 & 0.9887 & 0.0326 & 0.9565 & 0.9418 \\
+Adult & A & 0.9285 & 0.8293 & 0.0879 & 0.7959 & 0.7096 \\
+Adult & B & 0.9285 & 0.8293 & 0.0879 & 0.7955 & 0.7090 \\
+Adult & C & 0.9290 & 0.8303 & 0.0876 & 0.7975 & 0.7117 \\
+Adult & D & 0.9290 & 0.8303 & 0.0876 & 0.7975 & 0.7117 \\
+Adult & DART & 0.9153 & 0.8025 & 0.0965 & 0.7586 & 0.6590 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mean outer regression metrics on white Wine Quality.}
+\label{tab:secondary-reg}
+\begin{tabular}{lrrr}
+\toprule
+Method & RMSE & MAE & \(R^2\) \\
+\midrule
+A & 0.7024 & 0.5481 & 0.3694 \\
+B & 0.7020 & 0.5470 & 0.3701 \\
+C & 0.7028 & 0.5474 & 0.3685 \\
+D & 0.7016 & 0.5466 & 0.3708 \\
+DART & 0.7269 & 0.5740 & 0.3249 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In Table~\ref{tab:secondary-cls}, Wisconsin ROC AUC lies between 0.9909 (DART) and 0.9928 (D). Changes in the fourth decimal place of AUC carry little practical weight when ranking performance is already near unity, reinforcing log loss as the primary measure. Brier score, which penalizes probability calibration more directly, mirrors log loss: method D edges slightly below C, whereas DART deteriorates clearly. On Adult, the ROC AUC shift from A to C is 0.0005, and balanced accuracy and F1 at threshold 0.5 change by roughly two thousandths. DART reduces F1 from 0.7096 to 0.6590, consistent with its higher log loss under the fixed 200-round budget, whereas wall time is matched only in the supplement. On Wine (Table~\ref{tab:secondary-reg}), MAE and \(R^2\) track RMSE closely, with method C posting the lowest \(R^2\) among A through D (0.3685 versus 0.3694 for A). None of these secondary metrics alters the primary finding.
+
+\subsection{Selected configurations}
+Minimum child weight equaled 1 on every outer fold, even though 5 was included in the grid. Table~\ref{tab:selected} records the remaining inner selections. Wisconsin selects depth 2 on two folds and depth 4 on three, with learning rate 0.10 on every fold except fold 3; its selected pool sizes are 2, 8, 2, 2, and 2, showing that the largest pool is rarely favored on this small dataset. Adult selects depth 4, learning rate 0.10, and L2 penalty 1 on all five folds, paired with pool sizes 8, 4, 8, 8, and 8. Wine consistently selects depth 4, learning rate 0.05, and L2 penalty 5 across all folds, with pool sizes 8, 2, 4, 8, and 2.
+
+The gain fraction \(\alpha\) reaches 1.00 on five of the fifteen outer folds (one on Wisconsin, two on Adult, and two on Wine). On those folds method D coincides with gain-only selection, so the overall C versus D contrast naturally incorporates folds where inner validation chose not to relax the gain floor. Overriding those selections with a smaller \(\alpha\) after observing outer scores would violate the frozen protocol.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Conventional parameters, pool, and gain fraction selected inside each outer training partition. Minimum child weight is 1 throughout.}
+\label{tab:selected}
+\begin{tabular}{llrrrrr}
+\toprule
+Dataset & Fold & Depth & Rate & L2 & Pool & \(\alpha\) \\
+\midrule
+Wisconsin & 0 & 4 & 0.10 & 1 & 2 & 0.80 \\
+Wisconsin & 1 & 4 & 0.10 & 5 & 8 & 0.80 \\
+Wisconsin & 2 & 2 & 0.10 & 5 & 2 & 0.80 \\
+Wisconsin & 3 & 2 & 0.05 & 1 & 2 & 0.90 \\
+Wisconsin & 4 & 4 & 0.10 & 1 & 2 & 1.00 \\
+Adult & 0 & 4 & 0.10 & 1 & 8 & 0.95 \\
+Adult & 1 & 4 & 0.10 & 1 & 4 & 0.80 \\
+Adult & 2 & 4 & 0.10 & 1 & 8 & 0.90 \\
+Adult & 3 & 4 & 0.10 & 1 & 8 & 1.00 \\
+Adult & 4 & 4 & 0.10 & 1 & 8 & 1.00 \\
+Wine & 0 & 4 & 0.05 & 5 & 8 & 0.95 \\
+Wine & 1 & 4 & 0.05 & 5 & 2 & 0.90 \\
+Wine & 2 & 4 & 0.05 & 5 & 4 & 0.90 \\
+Wine & 3 & 4 & 0.05 & 5 & 8 & 1.00 \\
+Wine & 4 & 4 & 0.05 & 5 & 2 & 0.95 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{An example of the gain floor}\label{sec:gain-floor-example}
+To illustrate how Algorithm~\ref{alg:round} operates on a fixed parent, consider a synthetic round rather than a row from the UCI datasets. Suppose the current training loss is \(0.50\) and four candidate continuations yield empirical-loss drops \(0.20\), \(0.17\), \(0.05\), and \(-0.02\), with corresponding redundancies \(0.90\), \(0.20\), \(0.05\), and \(0.00\). The maximum gain is \(\Delta^{\max}=0.20\). For \(\alpha=0.8\), the gain floor is \(0.16\) (ignoring the tiny tolerance \(\tau_t\)), so the admissible set \(\mathcal A_t(0.8)\) contains only the first two candidates. Method C selects candidate 1 (gain \(0.20\)), reducing training loss to \(0.30\). Method D selects candidate 2 (gain \(0.17\)), because its redundancy (\(0.20\)) is lower than candidate 1's (\(0.90\)), leaving training loss at \(0.33\). Candidate 3 achieves low redundancy (\(0.05\)) but is excluded by the gain floor, while candidate 4 increases loss and is rejected by the positive-gain test. On these same first two candidates, an additive score \(J=-\Delta/\Delta^{\max}+\lambda R\) with \(\lambda=1\) gives \(J(1)=-1+0.90=-0.10\) and \(J(2)=-0.85+0.20=-0.65\), selecting candidate 2 as well. As shown in Appendix~\ref{app:additive}, however, nearby score values allow the additive rule to forfeit almost all available descent, whereas the hard floor \(\alpha\) prevents that failure.
+
+\subsection{Supplementary controls}
+The supplementary run reuses the frozen grouped splits and selected conventional hyperparameters while leaving C and D at their pilot configurations. It addresses a specific computational question: what happens to outer loss when native XGBoost spends the same wall time as method C by retaining every additional tree? For each fold and seed, time-matched native XGBoost (\texttt{matched-A}) is permitted up to 20{,}000 rounds and stops at the first completed round whose elapsed fit time meets or exceeds the selected C fit time on that same fold and seed. In parallel, LightGBM (\texttt{LGBM}) is fit for 200 rounds with GOSS using each fold's native depth, learning rate, minimum child weight, L2 penalty, column subsample 0.8, and leaf limit \(2^{\mathrm{depth}}\) \citep{ke2017lightgbm}. GOSS retains LightGBM's default gradient sampling rates rather than XGBoost's uniform row subsample, and uses LightGBM's default initialization rather than the pilot mean margin. DART is not extended because its 200-round pilot fit already exceeded C's runtime on Wisconsin and Adult.
+
+\IfFileExists{\paperSuppDir/results.tex}{\input{\paperSuppDir/results.tex}}{}
+
+Tables~\ref{tab:supp-adult} through~\ref{tab:supp-effects} report the 130 supplementary fits. Five Wisconsin \texttt{matched-A} runs reached the 20{,}000-round cap before matching C's elapsed time and are therefore incomplete time matches, whereas no Adult or Wine run reached that cap. Mean retained tree counts for \texttt{matched-A} are 10{,}266.6 on Wisconsin, 10{,}561.7 on Adult, and 8{,}158.2 on Wine, compared with 200 retained trees for C.
+
+On Adult (Table~\ref{tab:supp-adult} and Table~\ref{tab:supp-effects}), mean outer log loss is 0.28024 for LightGBM and 0.37272 for \texttt{matched-A}, compared with 0.27603 for selected C. Both paired reductions relative to C are negative and their corrected 95 percent intervals lie entirely below zero: \texttt{matched-A} worsens log loss by 0.09668, and LightGBM worsens it by 0.00420. On Wine (Table~\ref{tab:supp-wine} and Table~\ref{tab:supp-effects}), mean RMSE is 0.70555 for LightGBM and 0.73811 for \texttt{matched-A}, versus 0.70285 for C; LightGBM's interval includes zero, whereas \texttt{matched-A}'s interval lies entirely below zero, reflecting an RMSE deterioration of 0.03527. On Wisconsin (Table~\ref{tab:supp-wisconsin} and Table~\ref{tab:supp-effects}), mean log losses are 0.09923 for LightGBM and 0.09287 for \texttt{matched-A}, against 0.09880 for C, and both intervals include zero. Moreover, the favorable point estimate for \texttt{matched-A} occurs on the single dataset where five fits hit the round cap, so it is not a clean wall-time match.
+
+Spending method C's wall time on additional native trees therefore overfits Adult and Wine severely. Candidate search consumes comparable fit time building and discarding rejected trees, yet keeps outer loss close to the 200-round native model. Under the mapped hyperparameters, LightGBM is substantially faster, averaging 0.268 seconds on Adult against 17.979 seconds for C, without improving outer loss. Because LightGBM's depth, leaf count, and GOSS sampling rates were inherited rather than tuned on a dedicated grid, however, this mapped comparison cannot establish C as superior to tuned LightGBM, and any broader claim regarding the LightGBM family would require an independent grid search.
+
+Since these fits were added after the 24 September primary contrast list, they serve strictly as contextual controls for the computational-cost question. Within that scope, they support two bounded observations: first, the extra wall time expended by method C does not represent unused native boosting rounds that would have lowered outer loss without early stopping; second, a fast GOSS booster using inherited conventional parameters is competitive on Wisconsin and Wine and slightly worse on Adult.
+
+\subsection{Scope of the comparison}
+Establishing a practical benefit from candidate selection would have required a consistent improvement direction across the three datasets, corrected intervals excluding zero, and a loss reduction commensurate with the added training cost. Instead, outer-loss changes are small, their signs conflict for B versus C, and the runtime penalty is large. The predeclared planning heuristic, a one percent primary-loss reduction on at least two datasets without a comparable deterioration on the third, is not met; as a planning criterion rather than a formal hypothesis test, missing it simply indicates that the pilot does not justify expanding the search on these evidence grounds alone.
+
+Even after averaging seeds within folds, five outer folds form a small sample with limited precision. On Wisconsin, the B versus C interval spans \([-0.00901, 0.00856]\) around a mean of \(-0.00022\), so an effect of a few thousandths of log loss cannot be separated from fold-level variability on 569 rows. Adult provides many more observations and yields a much narrower B versus C interval, \([-0.00004, 0.00209]\) around \(0.00103\), whose lower endpoint crosses zero narrowly. Treating that single contrast as a win would violate the predeclared rule that the corrected interval governs uncertainty, and it would disregard Wisconsin and Wine, where the point estimates move in the opposite direction. Similarly, Wine's B versus C interval of \([-0.00506, 0.00335]\) on RMSE is wide relative to its mean difference of \(-0.00086\).
+
+Proposition~\ref{prop:descent} accords closely with this empirical pattern. Every accepted update in the pilot cleared the gain floor, and manifest verification found no violation of \(\alpha\). Training risk can decrease monotonically at every accepted step while outer loss remains unchanged, because empirical gain is evaluated on the fitting rows whereas generalization is measured on held-out folds, and nothing in the proof links the two sets.
+
+Wisconsin's secondary metrics expose a related boundary. When ROC AUC already sits near 0.992, additional candidate trees have little ranking error left to remove. Log loss can still decline when predicted probabilities sharpen, and training log loss indeed falls from 0.01493 (A) to 0.01369 (C), while outer log loss remains near 0.099. On a small dataset where depth-4 trees over 200 rounds already supply ample capacity, choosing the best continuation per round directs extra capacity toward fitting training noise. The supplementary \texttt{matched-A} runs illustrate the same overfitting mechanism at larger scale: thousands of extra native rounds bought with C's wall time lower Wisconsin's point estimate only within an interval containing zero, while degrading Adult and Wine by amounts cleanly separated from zero.
+
+Adult's five conflicting predictor groups and 6{,}465 missing categorical entries belong to the dataset accepted by the protocol, so the reported estimates retain them intact. Observations remain the recorded rows in the UCI file rather than a calibrated population sample. Grouping identical predictor rows prevents duplicate features from spanning train and test splits, while leaving inherent label disagreements within a group untouched. Wine's duplicate predictor rows are grouped for the same reason: because identical feature rows share the same quality score, grouping removes an exact-duplicate leakage path.
+
+Finally, freezing conventional hyperparameters selected on native A could conceal configurations where method C would benefit from independent tuning, and using a single tuning seed across three tabular datasets restricts external generalization. Grouped folds eliminate exact-duplicate leakage, yet these benchmarks possess neither image structure nor spatial or temporal dependence. The study asked whether the frozen candidate-selection rule lowers outer loss enough to justify the extra trees it constructs. On these three datasets, it does not.
+
+\section{Conclusions}\label{sec:conclusions}
+Under this frozen experimental design, selecting among complete stochastic Newton-tree continuations yields no consistent outer-loss improvement over a single stochastic continuation. The gain-constrained diversity rule does alter which admissible tree is retained and moves the point estimate favorably on Wisconsin, yet no corrected 95 percent interval separates method D from gain-only selection (method C). The added computational burden is substantial, because rejected candidate trees must still be built, whereas the proved descent guarantee applies strictly to training risk. Every accepted update clearing the numerical tolerance decreases empirical loss, and the sequence of accepted training risks converges for nonnegative losses; because that gain is evaluated on the fitting rows, however, the argument provides no generalization bound.
+
+The supplementary wall-time controls clarify the computational trade-off left open by the primary contrasts. Allowing native XGBoost to spend method C's fit time on thousands of extra rounds degrades outer loss on Adult and Wine, with corrected intervals lying entirely below zero. On Wisconsin, the time-matched point estimate is lower within an interval that includes zero, and five fits halt at the 20{,}000-round cap before reaching the time target. Under mapped hyperparameters and the same 200-round budget, LightGBM with GOSS trains much faster than method C while performing worse on Adult, with an interval wholly below zero, and comparably on Wisconsin and Wine.
+
+The approximate corrected intervals on the predeclared contrasts summarize what these benchmarks support. The gain floor fulfills its geometric objective on the training rows, whereas held-out performance does not repay the cost of discarded candidate trees. Future work could test whether early stopping governed by an inner validation loss mitigates the overfitting seen in time-matched native runs without touching outer folds. Likewise, transferring this selection rule to other tabular regimes, alternative loss functions, image collections, or spatiotemporal data would require dedicated evaluation, because no evidence in this pilot establishes such transfer.
+
+\section{Reproducibility}
+The implementation, generated compile inputs, and PDF of this article are available at \url{https://github.com/julianopadua/candidate-boosting}. The experiment package resides in the \texttt{experiment} directory, where \texttt{uv sync} installs the locked Python 3.12 dependencies and \texttt{uv run pytest} (or \texttt{make test} from the repository root) executes the automated test suite prior to running any benchmark. The entry point is exposed as both \texttt{candidate-boosting} and \texttt{paper002}. Wisconsin Diagnostic, Adult, and white Wine Quality are downloaded from the UCI archive on first use and cached under \texttt{build/data}, and raw archives are excluded from version control.
+
+The printed tables and figures were generated from the completed pilot (\texttt{pilot-01}) and supplementary run (\texttt{supplement-01}) on the same grouped splits. Full run directories are not committed; instead, the compile inputs under \texttt{manuscript/generated} supply the exact tables and figures included here. Rebuilding the PDF via \texttt{make pdf} or \texttt{latexmk} in \texttt{manuscript} does not refit any models, and launching a new run writes to a fresh directory under \texttt{build} without altering the manuscript inputs unless \texttt{manuscript/generated} is explicitly replaced. The completed pilot comprises 845 outer result units and 1{,}125 inner fits, with every accepted diversity update clearing its configured gain floor. The supplementary run comprises 130 contextual fits, five of which reached the Wisconsin round cap on \texttt{matched-A}.
+
+Drafting of the prose was assisted by a coding agent. All numerical results come directly from the frozen run artifacts, and the authors retain full responsibility for the text, code, and reported findings.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\clearpage
+\appendix
+\section{Limits of the descent argument}\label{app:descent-limits}
+\subsection{Nested pools at a fixed parent}\label{app:nested-pools}
+Fix a parent booster \(F_{t-1}\) and a sequence of candidate gains \(\Delta_1,\Delta_2,\ldots\). Because the first \(B+1\) gains contain the first \(B\) gains, the pointwise inequality \(\max\{\Delta_1,\ldots,\Delta_{B+1}\}\ge\max\{\Delta_1,\ldots,\Delta_B\}\) always holds, and taking expectations preserves this monotonicity whenever the expectations exist. This comparison therefore holds strictly for nested lists evaluated on a single shared parent. It does not extend across rounds, because two trajectories that accept different trees immediately diverge to distinct parents, and independently drawn pools are not nested.
+
+This order-statistic property can be verified directly on the synthetic list from Section~\ref{sec:gain-floor-example}. The running maxima over the first one, two, and three positive gains (\(0.20\), \(0.17\), and \(0.05\)) are \(0.20\), \(0.20\), and \(0.20\), illustrating that enlarging a fixed list cannot reduce its maximum. Once a second trajectory accepts the lower-redundancy candidate and moves to a different parent, however, the two runs leave that common list, and the inequality ceases to apply.
+
+\subsection{A conditional gradient statement that the code does not meet}\label{app:cond-gradient}
+Suppose an idealized boosting process satisfies \(\max_b\Delta_{t,b}\ge c\|P_S\nabla L(F_{t-1})\|^2\) for a fixed constant \(c>0\) at every round \(t\), with \(\alpha_t\ge\alpha_{\min}>0\), and suppose \(L\) is differentiable and bounded below. Summing the gain floor \(\Delta_t(b^*)\ge\alpha_t\max_b\Delta_{t,b}\) over rounds then bounds the sum of squared projected gradient norms by \((L(F_0)-\inf L)/(\alpha_{\min} c)\), which implies \(\|P_S\nabla L(F_{t-1})\|\to 0\). If all iterates also remained inside a finite-dimensional affine subspace \(F_0+S\) with a compact level set, every accumulation point would be stationary on that affine space. A finite random pool of greedy histogram trees establishes none of these extra assumptions. Furthermore, the implementation applies a numerical tolerance \(\tau_t\) and a finite round cap, so terminating when a finite pool yields no positive gain certifies only that the sampled pool contained no admissible step, not that a projected gradient is small. Because logistic loss on separable labels need not admit a finite minimizer or compact level set, the method makes no global convergence claim.
+
+\subsection{Why an additive diversity score was rejected}\label{app:additive}
+Normalize a positive maximum gain to 1 and keep redundancy \(R\in[0,1]\). Minimizing an unconstrained additive criterion \(J=-\Delta/\Delta^{\max}+\lambda R\) does not preserve a uniform fraction of the best available gain. Consider two candidates with normalized gain and redundancy \((1,1)\) and \((0.01,0)\), yielding
+\[
+J_1=-1+\lambda, \qquad J_2=-0.01.
+\]
+The second candidate achieves the smaller score whenever \(-0.01<-1+\lambda\), that is for any \(\lambda>0.99\), leaving the algorithm with only one percent of the best available gain. If negative-gain candidates are also permitted, candidates \((1,1)\) and \((-0.1,0)\) give \(J_1=-1+\lambda\) and \(J_2=0.1\), so the ascending candidate wins whenever \(\lambda>1.1\). Restricting the additive score to positive gains restores descent, yet still supplies no uniform lower bound on the fraction of \(\Delta^{\max}\) retained. The implemented rule therefore enforces the admissible set \(\mathcal A_t(\alpha)\), to which Proposition~\ref{prop:descent} directly applies.
+\end{document}

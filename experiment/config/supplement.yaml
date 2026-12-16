@@ -1,0 +1,12 @@
+schema_version: 1
+study: paper-002-supplement-v1
+# Run directories are relative to the active build directory (build/paper-002/ in doctorate, build/ standalone).
+parent_run: pilot-01
+run: supplement-01
+max_rounds: 20000
+lightgbm_rounds: 200
+note: >
+  Contextual controls only. Primary contrasts remain the frozen pilot.
+  LightGBM uses GOSS and the outer-fold native hyperparameters.
+  Matched native XGBoost stops when wall time meets the selected C fit on that fold and seed.
+  DART is not extended because its pilot fit time is already larger than C on two datasets.

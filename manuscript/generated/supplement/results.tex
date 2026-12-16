@@ -1,0 +1,43 @@
+\begin{table}[htbp]\centering\small
+\caption{Adult: supplementary contextual fits. matched-A stops near the selected C wall time. LGBM is a 200-round GOSS fit with the native hyperparameter mapping. Round caps count fits that exhausted the round limit before the time target.}\label{tab:supp-adult}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Fit seconds & Trees & Round caps \\
+\midrule
+LGBM & 0.28024 & 0.268 & 200.0 & 0 \\
+matched-A & 0.37272 & 18.054 & 10561.7 & 0 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Wine: supplementary contextual fits. matched-A stops near the selected C wall time. LGBM is a 200-round GOSS fit with the native hyperparameter mapping. Round caps count fits that exhausted the round limit before the time target.}\label{tab:supp-wine}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Fit seconds & Trees & Round caps \\
+\midrule
+LGBM & 0.70555 & 0.101 & 200.0 & 0 \\
+matched-A & 0.73811 & 2.274 & 8158.2 & 0 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Wisconsin: supplementary contextual fits. matched-A stops near the selected C wall time. LGBM is a 200-round GOSS fit with the native hyperparameter mapping. Round caps count fits that exhausted the round limit before the time target.}\label{tab:supp-wisconsin}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Fit seconds & Trees & Round caps \\
+\midrule
+LGBM & 0.09923 & 0.036 & 200.0 & 0 \\
+matched-A & 0.09287 & 0.870 & 10266.6 & 5 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Paired primary-loss reduction of the supplementary method relative to selected C on the same fold. Positive values mean the supplementary fit has lower loss. These contrasts are contextual and are not the frozen primary contrasts.}\label{tab:supp-effects}
+\begin{tabular}{lrrrr}
+\toprule
+Dataset & Contrast & Reduction & Approximate 95\% interval & Relative \% \\
+\midrule
+adult & C vs LGBM & -0.00420 & [-0.00720, -0.00120] & -1.52 \\
+adult & C vs matched-A & -0.09668 & [-0.13925, -0.05412] & -35.03 \\
+wine & C vs LGBM & -0.00270 & [-0.01123, 0.00583] & -0.38 \\
+wine & C vs matched-A & -0.03527 & [-0.05590, -0.01463] & -5.02 \\
+wisconsin & C vs LGBM & -0.00043 & [-0.02669, 0.02583] & -0.44 \\
+wisconsin & C vs matched-A & 0.00593 & [-0.03361, 0.04547] & 6.00 \\
+\bottomrule\end{tabular}\end{table}

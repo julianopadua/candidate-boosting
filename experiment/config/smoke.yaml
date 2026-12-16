@@ -1,0 +1,28 @@
+schema_version: 1
+study: paper-002-smoke-v1
+datasets: [wisconsin, adult, wine]
+outer_folds: 2
+inner_folds: 2
+split_seed: 20260924
+tuning_seed: 1729
+final_seeds:
+  wisconsin: [11]
+  adult: [11]
+  wine: [11]
+n_estimators: 3
+n_jobs: 2
+subsample: 0.8
+colsample_bytree: 0.8
+base_grid:
+  max_depth: [2]
+  learning_rate: [0.1]
+  min_child_weight: [1.0]
+  reg_lambda: [1.0]
+candidate_grid: [2]
+gain_fractions: [0.9, 1.0]
+history_window: 3
+dropout_grid: [0.1]
+extended_rounds: []
+matrix_budget_hours: 1
+total_budget_hours: 1
+smoke: true

@@ -1,0 +1,75 @@
+\begin{table}[htbp]\centering\small
+\caption{Wisconsin: outer performance, mean within-fold seed standard deviation, fit time, and retained trees. C and D are selected inside each outer training partition.}\label{tab:wisconsin}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Seed SD & Fit seconds & Trees \\
+\midrule
+A & 0.09863 & 0.00419 & 0.083 & 200.0 \\
+B & 0.09858 & 0.00489 & 0.349 & 200.0 \\
+C & 0.09880 & 0.00507 & 1.015 & 200.0 \\
+D & 0.09726 & 0.00567 & 0.984 & 200.0 \\
+DART & 0.13676 & 0.00352 & 1.211 & 200.0 \\
+AVG & 0.09769 & 0.00151 & 0.332 & 800.0 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Adult: outer performance, mean within-fold seed standard deviation, fit time, and retained trees. C and D are selected inside each outer training partition.}\label{tab:adult}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Seed SD & Fit seconds & Trees \\
+\midrule
+A & 0.27709 & 0.00040 & 0.462 & 200.0 \\
+B & 0.27706 & 0.00040 & 2.804 & 200.0 \\
+C & 0.27603 & 0.00029 & 17.979 & 200.0 \\
+D & 0.27603 & 0.00017 & 17.213 & 200.0 \\
+DART & 0.30715 & 0.00102 & 47.554 & 200.0 \\
+AVG & 0.27654 & 0.00022 & 1.894 & 800.0 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Wine: outer performance, mean within-fold seed standard deviation, fit time, and retained trees. C and D are selected inside each outer training partition.}\label{tab:wine}
+\begin{tabular}{lrrrr}
+\toprule
+Method & Primary loss & Seed SD & Fit seconds & Trees \\
+\midrule
+A & 0.70242 & 0.00242 & 0.111 & 200.0 \\
+B & 0.70199 & 0.00237 & 0.499 & 200.0 \\
+C & 0.70285 & 0.00212 & 2.221 & 200.0 \\
+D & 0.70164 & 0.00180 & 2.219 & 200.0 \\
+DART & 0.72689 & 0.00158 & 1.894 & 200.0 \\
+AVG & 0.70155 & 0.00131 & 0.459 & 800.0 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Paired primary-loss reduction of the second method relative to the first. Intervals apply the approximate resampling correction to seed-averaged fold differences.}\label{tab:effects}
+\begin{tabular}{lrrrr}
+\toprule
+Dataset & Contrast & Reduction & Approximate 95\% interval & Relative \% \\
+\midrule
+wisconsin & A vs B & 0.00005 & [-0.00279, 0.00290] & 0.05 \\
+wisconsin & B vs C & -0.00022 & [-0.00901, 0.00856] & -0.23 \\
+wisconsin & C vs D & 0.00154 & [-0.00764, 0.01073] & 1.56 \\
+adult & A vs B & 0.00002 & [-0.00059, 0.00063] & 0.01 \\
+adult & B vs C & 0.00103 & [-0.00004, 0.00209] & 0.37 \\
+adult & C vs D & 0.00000 & [-0.00063, 0.00063] & 0.00 \\
+wine & A vs B & 0.00043 & [-0.00128, 0.00214] & 0.06 \\
+wine & B vs C & -0.00086 & [-0.00506, 0.00335] & -0.12 \\
+wine & C vs D & 0.00120 & [-0.00079, 0.00320] & 0.17 \\
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[htbp]\centering\small
+\caption{Redundancy-rule comparison at the same selected pool and gain fraction. Redundancy changes are relative to the gain winner in each rule's own current pool and use that rule's metric.}\label{tab:redundancy}
+\begin{tabular}{lrrrr}
+\toprule
+Dataset & Rule & Primary loss & Gain ratio & Redundancy change \\
+\midrule
+wisconsin & D & 0.09726 & 0.9698 & -0.0539 \\
+wisconsin & D-cosine & 0.09673 & 0.9697 & -0.0458 \\
+wisconsin & D-pearson & 0.09633 & 0.9698 & -0.0445 \\
+adult & D & 0.27603 & 0.9863 & -0.0220 \\
+adult & D-cosine & 0.27607 & 0.9866 & -0.0239 \\
+adult & D-pearson & 0.27605 & 0.9883 & -0.0204 \\
+wine & D & 0.70164 & 0.9947 & -0.0099 \\
+wine & D-cosine & 0.70164 & 0.9947 & -0.0099 \\
+wine & D-pearson & 0.70146 & 0.9951 & -0.0093 \\
+\bottomrule\end{tabular}\end{table}
